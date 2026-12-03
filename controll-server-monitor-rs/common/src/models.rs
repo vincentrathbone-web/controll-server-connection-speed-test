@@ -31,6 +31,13 @@ pub struct ProbeResult {
     pub data: Option<serde_json::Value>,
     #[serde(rename = "probedAt")]
     pub probed_at: String,
+    /// The IP address that actually answered this probe (not a separate DNS
+    /// lookup), so it always reflects the server the site is on right now.
+    #[serde(rename = "serverIp")]
+    pub server_ip: Option<String>,
+    /// Reverse-DNS name of `server_ip`, when the host has set one.
+    #[serde(rename = "serverName")]
+    pub server_name: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]

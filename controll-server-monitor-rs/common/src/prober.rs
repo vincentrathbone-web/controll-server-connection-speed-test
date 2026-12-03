@@ -1,7 +1,39 @@
 use crate::models::{ProbeResult, Site};
 use crate::now_iso;
-use std::time::Duration;
+use std::collections::HashMap;
+use std::net::IpAddr;
+use std::sync::{Mutex, OnceLock};
+use std::time::{Duration, Instant};
 use tokio::task::JoinSet;
+
+/// Reverse-DNS answers (including "no name set") are remembered for this long,
+/// so the lookup isn't repeated on every probe. A site that moves to another
+/// server answers from a different IP, which is looked up fresh.
+const REVERSE_DNS_TTL: Duration = Duration::from_secs(3600);
+const REVERSE_DNS_TIMEOUT: Duration = Duration::from_secs(3);
+
+static REVERSE_DNS_CACHE: OnceLock<Mutex<HashMap<IpAddr, (Instant, Option<String>)>>> = OnceLock::new();
+
+/// Best-effort reverse-DNS name for `ip`; `None` when the host hasn't set one
+/// or the lookup is slow/fails.
+async fn reverse_dns(ip: IpAddr) -> Option<String> {
+    let cache = REVERSE_DNS_CACHE.get_or_init(|| Mutex::new(HashMap::new()));
+    if let Some((at, name)) = cache.lock().unwrap().get(&ip) {
+        if at.elapsed() < REVERSE_DNS_TTL {
+            return name.clone();
+        }
+    }
+
+    let lookup = tokio::task::spawn_blocking(move || dns_lookup::lookup_addr(&ip));
+    let name = match tokio::time::timeout(REVERSE_DNS_TIMEOUT, lookup).await {
+        Ok(Ok(Ok(host))) => Some(host.trim().to_string())
+            .filter(|h| !h.is_empty() && h.parse::<IpAddr>().is_err()),
+        _ => None,
+    };
+
+    cache.lock().unwrap().insert(ip, (Instant::now(), name.clone()));
+    name
+}
 
 fn client() -> reqwest::Client {
     reqwest::Client::builder()
@@ -32,9 +64,18 @@ pub async fn probe(id: i64, label: &str, endpoint_url: &str, api_key: &str) -> P
                 error: Some(describe_reqwest_error(&err)),
                 data: None,
                 probed_at,
+                server_ip: None,
+                server_name: None,
             };
         }
     };
+
+    let remote_ip = response.remote_addr().map(|addr| addr.ip());
+    let server_name = match remote_ip {
+        Some(ip) => reverse_dns(ip).await,
+        None => None,
+    };
+    let server_ip = remote_ip.map(|ip| ip.to_string());
 
     let http_code = response.status().as_u16();
     let body = response.text().await.unwrap_or_default();
@@ -56,6 +97,8 @@ pub async fn probe(id: i64, label: &str, endpoint_url: &str, api_key: &str) -> P
             error: Some(message),
             data: None,
             probed_at,
+            server_ip,
+            server_name,
         };
     }
 
@@ -67,6 +110,8 @@ pub async fn probe(id: i64, label: &str, endpoint_url: &str, api_key: &str) -> P
         error: None,
         data: decoded,
         probed_at,
+        server_ip,
+        server_name,
     }
 }
 

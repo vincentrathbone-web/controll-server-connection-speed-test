@@ -1070,6 +1070,23 @@ final class CSST_Plugin {
         return sprintf('wget -q -O /dev/null %s >/dev/null 2>&1', escapeshellarg($cron_url));
     }
 
+    /**
+     * The machine's own hostname (e.g. "server1.example.com"), so the monitoring
+     * app can show which server a site is running on. Empty string when the
+     * host has disabled the functions needed to read it.
+     */
+    private static function detect_server_hostname(): string {
+        $hostname = '';
+        if (function_exists('gethostname')) {
+            $hostname = (string) gethostname();
+        }
+        if ($hostname === '' && function_exists('php_uname')) {
+            $hostname = (string) php_uname('n');
+        }
+
+        return trim($hostname);
+    }
+
     private static function compute_live_stats(): array {
         $lve = self::get_cpanel_lve_usage_cached();
         $lve_available = !isset($lve['error']);
@@ -1839,6 +1856,7 @@ final class CSST_Plugin {
             'pluginVersion' => CSST_PLUGIN_VERSION,
             'phpVersion' => PHP_VERSION,
             'wpVersion' => get_bloginfo('version'),
+            'serverHostname' => self::detect_server_hostname(),
             'cpuLogicalCores' => $cpu_count,
             'totalSystemRamBytes' => $total_ram_bytes,
             'dbQueryMs' => round($db_ms, 2),

@@ -294,6 +294,22 @@ a { color: var(--csm-color-accent); }
   color: color-mix(in srgb, var(--csm-color-text) 50%, transparent);
 }
 
+.csm-site-card-server {
+  font-size: 12px;
+  margin-top: 2px;
+  overflow-wrap: anywhere;
+}
+
+.csm-site-card-server[hidden] { display: none; }
+
+.csm-site-card-server b {
+  font-weight: 600;
+}
+
+.csm-server-ip {
+  color: color-mix(in srgb, var(--csm-color-text) 55%, transparent);
+}
+
 .csm-site-stat-grid {
   display: grid;
   grid-template-columns: repeat(2, 1fr);

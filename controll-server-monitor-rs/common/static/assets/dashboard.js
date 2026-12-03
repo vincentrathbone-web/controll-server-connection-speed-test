@@ -198,19 +198,40 @@
           <span class="csm-tier csm-tier-unknown" data-role="tier">Pending</span>
       </div>
       <div class="csm-site-card-meta" data-role="meta">Not probed yet</div>
+      <div class="csm-site-card-server" data-role="server" hidden></div>
       <div class="csm-site-stat-grid" data-role="stats" hidden></div>
     `;
     return div;
   }
 
+  // Which server is this site actually on right now? The IP is the one that
+  // answered the probe; the name is the server's own hostname as reported by
+  // the plugin when available, else the IP's reverse-DNS name.
+  function renderServerLine(serverEl, result, data) {
+    const name = (typeof data?.serverHostname === "string" && data.serverHostname.trim()) || result.serverName || "";
+    const ip = result.serverIp || "";
+    if (!name && !ip) {
+      serverEl.hidden = true;
+      return;
+    }
+    serverEl.hidden = false;
+    serverEl.title = "The server that answered the last probe";
+    serverEl.innerHTML = name
+      ? `Server: <b>${escapeHtml(name)}</b>${ip ? ` <span class="csm-server-ip">(${escapeHtml(ip)})</span>` : ""}`
+      : `Server: <b>${escapeHtml(ip)}</b> <span class="csm-server-ip">(no hostname)</span>`;
+  }
+
   function renderCard(card, result) {
     const tierEl = card.querySelector('[data-role="tier"]');
     const metaEl = card.querySelector('[data-role="meta"]');
+    const serverEl = card.querySelector('[data-role="server"]');
     const statsEl = card.querySelector('[data-role="stats"]');
 
     if (!result) {
       return;
     }
+
+    renderServerLine(serverEl, result, result.data);
 
     if (!result.ok) {
       tierEl.className = "csm-tier csm-tier-offline";
